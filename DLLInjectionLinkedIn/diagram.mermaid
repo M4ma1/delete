@@ -1,0 +1,35 @@
+flowchart TD
+    subgraph ATTACK["⚔️ ATTACK — DLL Injection"]
+        A([Prize.html]) -->|"Rundll32.exe calls HelperFunc(PID)"| B([DllInjectorAsDll.dll])
+        C([DLLInjectorAsProcess.exe]) -->|argv[1] = PID| STEPS
+
+        B --> STEPS
+
+        subgraph STEPS["4-step injection via Win32 API"]
+            S1["① OpenProcess\n(PROCESS_CREATE_THREAD\n+ VM_WRITE + VM_OPERATION)"]
+            S2["② VirtualAllocEx\n(heap in target process)"]
+            S3["③ WriteProcessMemory\n(write 'VirusDLL.dll' path)"]
+            S4["④ CreateRemoteThread\n(LoadLibraryA → loads DLL)"]
+            S1 --> S2 --> S3 --> S4
+        end
+
+        STEPS --> T([TargetProcess.exe\ncounting loop])
+        T -->|DLL_PROCESS_ATTACH| V([VirusDLL.dll\nAttack → MessageBox BOOM!])
+    end
+
+    subgraph DEFENSE["🛡️ DEFENSE — UpdateProcThreadAttribute"]
+        P1([ProtectedProcess.exe\nno args]) -->|"STOP_ARG absent"| P2["GetModuleFileNameA\nbuild cmdline with 'protected'"]
+        P2 --> P3["CreateProcessWithBlockDllPolicy\nInitializeProcThreadAttributeList\nUpdateProcThreadAttribute\n→ BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON\nCreateProcessA with EXTENDED_STARTUPINFO"]
+        P3 --> P4([ProtectedProcess.exe\narg = 'protected'])
+        P4 -->|"STOP_ARG present"| P5["✅ Protected child runs\ncounting loop\nPID printed"]
+        P1 -->|parent exits| X(( ))
+
+        INJ([DLLInjectorAsProcess.exe\ntargets protected PID]) -->|CreateRemoteThread| BLOCKED["❌ Windows blocks load\nVirusDLL not signed\nby Microsoft"]
+        P4 -.->|protected| BLOCKED
+    end
+
+    style ATTACK fill:#fff0f0,stroke:#e55,stroke-width:2px
+    style DEFENSE fill:#f0fff0,stroke:#5a5,stroke-width:2px
+    style BLOCKED fill:#fdd,stroke:#c33
+    style P5 fill:#dfd,stroke:#3a3
+    style V fill:#fdd,stroke:#c33
